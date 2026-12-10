@@ -12,7 +12,7 @@ const FLASH_MS = 450
 export function useKeyMarks() {
   const settings = useSettingsStore()
   const flashes = reactive({})
-  const hint = ref(null) // { midi, anyOctave }
+  const hint = ref(null) // { midis, anyOctave }
   const timers = {}
 
   function flash(midi, kind) {
@@ -21,8 +21,9 @@ export function useKeyMarks() {
     timers[midi] = setTimeout(() => delete flashes[midi], FLASH_MS)
   }
 
+  /** Highlight one key or several (`midi` may be a number or an array). */
   function showHint(midi, anyOctave = false) {
-    hint.value = { midi, anyOctave }
+    hint.value = { midis: [midi].flat(), anyOctave }
   }
 
   function clearHint() {
@@ -31,9 +32,8 @@ export function useKeyMarks() {
 
   const marks = computed(() => {
     const result = {}
-    if (hint.value) {
-      hintKeys(hint.value.midi, hint.value.anyOctave, settings.lowestKey, settings.highestKey)
-        .forEach((midi) => (result[midi] = 'hint'))
+    for (const midi of hint.value?.midis ?? []) {
+      hintKeys(midi, hint.value.anyOctave, settings.lowestKey, settings.highestKey).forEach((key) => (result[key] = 'hint'))
     }
     return { ...result, ...flashes }
   })

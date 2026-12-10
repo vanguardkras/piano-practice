@@ -115,7 +115,7 @@ const result = computed(() => {
         <MusicStaff
           :staff="level.staff"
           :notes="question.notes"
-          :current-index="question.position"
+          :current-column="question.position"
           :flash="flash"
           :wrong-guess="wrongGuess"
         />

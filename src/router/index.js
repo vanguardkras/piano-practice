@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import NotesPracticeView from '@/views/NotesPracticeView.vue'
+import CoordinationView from '@/views/CoordinationView.vue'
 import ScalesView from '@/views/ScalesView.vue'
 
 const router = createRouter({
@@ -11,6 +12,7 @@ const router = createRouter({
     { path: '/read', name: 'read', component: NotesPracticeView, props: { mode: 'read' }, meta: { label: 'Read notes' } },
     { path: '/find', name: 'find', component: NotesPracticeView, props: { mode: 'find' }, meta: { label: 'Find keys' } },
     { path: '/scales', name: 'scales', component: ScalesView, meta: { label: 'Scales' } },
+    { path: '/hands', name: 'hands', component: CoordinationView, meta: { label: 'Both hands' } },
   ],
 })
 

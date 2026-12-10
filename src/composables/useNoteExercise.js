@@ -34,7 +34,7 @@ export function useNoteExercise(mode) {
   const answers = ref([]) // this round: [{ ok, seconds }]
   const feedback = ref({ text: '', kind: '' })
   const wrongGuess = ref(null) // the wrongly played note, drawn in red on the staff
-  const flash = ref(null) // { index, kind } colours a note on the staff
+  const flash = ref(null) // { column, kind } colours a note on the staff
   const showResult = ref(false)
   const session = reactive({ right: 0, total: 0, streak: 0 })
   let waiting = false // between the last correct note and the next question
@@ -94,7 +94,7 @@ export function useNoteExercise(mode) {
     keyMarks.flash(midi, 'good')
     keyMarks.clearHint()
     feedback.value = { text: `✓ ${nameOf(target)}`, kind: 'good' }
-    flash.value = { index: q.position, kind: 'good' }
+    flash.value = { column: q.position, kind: 'good' }
     wrongGuess.value = null
 
     q.position++

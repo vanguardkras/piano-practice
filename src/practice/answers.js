@@ -6,6 +6,9 @@ export const MAX_ANSWER_SECONDS = 10
 /** Keys pressed closer together than this (ms) were played at the same time, not one after another. */
 export const PRESSED_TOGETHER_MS = 60
 
+/** Both hands count as "together" when their keys are at most this far apart (ms). */
+export const HANDS_TOGETHER_MS = 150
+
 /** Is the played key the target? With `exactOctave` off, any octave of the right note counts. */
 export function isCorrectKey(playedMidi, targetMidi, exactOctave) {
   return exactOctave ? playedMidi === targetMidi : playedMidi % 12 === targetMidi % 12
