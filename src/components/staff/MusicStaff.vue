@@ -13,6 +13,7 @@ import StaffNote from './StaffNote.vue'
  *   - `column`: horizontal slot; notes sharing a column are played together (default: their index)
  *   - `done`: already played (drawn in green-grey)
  *   - `finger`: finger number, shown when `showFingers` is on
+ *   - `label`: text shown in the finger row (always), e.g. the note name
  *
  * - `layout`: 'centered' (a few notes in the middle) or 'even' (many notes spread evenly)
  * - `currentColumn` highlights the column to play next
@@ -99,17 +100,17 @@ const fingerRowBelow = computed(() => {
   const bottoms = placedNotes.value.filter(fingersBelow).map(noteBottom)
   return Math.max(staffBottom.value + 22, ...bottoms.map((b) => b + 18))
 })
+// A note's `label` (e.g. a note name in the tips) is always shown; finger numbers only with `showFingers`
+const labelOf = (note) => note.label ?? (props.showFingers ? note.finger : null)
 const fingerLabels = computed(() =>
-  props.showFingers
-    ? placedNotes.value
-        .filter((note) => note.finger)
-        .map((note) => ({
-          x: columnX(note.column),
-          y: fingersBelow(note) ? fingerRowBelow.value : fingerRowAbove.value,
-          finger: note.finger,
-          current: note.column === props.currentColumn && !note.done,
-        }))
-    : [],
+  placedNotes.value
+    .filter((note) => labelOf(note))
+    .map((note) => ({
+      x: columnX(note.column),
+      y: fingersBelow(note) ? fingerRowBelow.value : fingerRowAbove.value,
+      finger: labelOf(note),
+      current: note.column === props.currentColumn && !note.done,
+    })),
 )
 
 // Make room for the left hand's finger row if it falls below the drawing
