@@ -18,7 +18,7 @@ const settings = useSettingsStore()
 const progress = useProgressStore()
 const {
   exercises, exerciseIndex, exercise, clef, scale, fingers, keySignatureText, stats, position,
-  feedback, flash, keyMarks, keyFingers, selectExercise, setHand, restart, revealAnswer,
+  feedback, runSummary, flash, keyMarks, keyFingers, selectExercise, setHand, restart, revealAnswer,
 } = useScaleExercise()
 
 const HANDS = [
@@ -97,6 +97,7 @@ const recentRuns = computed(() => {
         />
       </div>
       <FeedbackLine v-bind="feedback" />
+      <p class="min-h-6 font-semibold text-good">{{ runSummary }}</p>
       <PracticeActions restart-label="↻ Start over" @reveal="revealAnswer" @restart="restart()" />
     </PromptCard>
 
