@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Note Reader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Music&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f4f2ec; --panel: #ffffff; --ink: #1d1d1f; --muted: #6d6d73; --staff: #2a2a2e;
+  --accent: #3b5bdb; --accent-soft: rgba(59,91,219,.12); --good: #2b8a3e; --bad: #c92a2a;
+  --border: #e3dfd5; --key-white: #fff; --key-black: #222; --done: #8fbf9a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161619; --panel: #222226; --ink: #ececf0; --muted: #9a9aa3; --staff: #d8d8de;
+    --accent: #8098ff; --accent-soft: rgba(128,152,255,.16); --good: #5bd170; --bad: #ff6b6b;
+    --border: #34343b; --key-white: #e9e9ee; --key-black: #111; --done: #4f8a5c;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+header h1 { margin: 0; font-size: 18px; font-weight: 650; }
+#midiStatus { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+#midiStatus .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+#midiStatus.on .dot { background: var(--good); }
+/* Fit everything into the window: body is a full-height column, only the level list scrolls */
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+header { flex: none; }
+main { flex: 1; min-height: 0; width: 100%; display: grid; grid-template-columns: 260px 1fr; gap: 14px; padding: 12px 20px; max-width: 1800px; margin: 0 auto; }
+main > aside { overflow-y: auto; min-height: 0; }
+@media (max-width: 820px) {
+  body { overflow: auto; height: auto; }
+  main { grid-template-columns: 1fr; }
+  main > aside { overflow: visible; }
+  #staff { flex: none !important; height: 40vh !important; }
+}
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.tabs button { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
+.tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.levels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.levels button { width: 100%; text-align: left; display: flex; gap: 8px; align-items: flex-start; padding: 7px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
+.levels button:hover { background: var(--accent-soft); }
+.levels button.current { border-color: var(--accent); background: var(--accent-soft); }
+.levels .ico { width: 18px; flex: none; text-align: center; color: var(--muted); }
+.levels .passed .ico { color: var(--good); }
+.levels .t { font-size: 14px; }
+.levels .n { font-size: 12px; color: var(--muted); }
+.levels .group { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 8px 0 2px 8px; }
+.settings { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.settings label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.settings .small { font-size: 12px; color: var(--muted); }
+.linkbtn { background: none; border: none; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; font-size: 12px; text-align: left; }
+.stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.stage > .panel { flex: none; padding: 10px 14px; }
+.prompt { text-align: center; position: relative; flex: 1 1 0 !important; min-height: 0; display: flex; flex-direction: column; }
+.prompt .lvl { font-size: 14px; color: var(--muted); }
+.prompt .instr { font-size: 18px; margin: 2px 0 4px; }
+#staff { width: 100%; flex: 1 1 0; min-height: 0; display: block; }
+#bigName { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: clamp(72px, 20vh, 220px); font-weight: 700; line-height: 1.05; letter-spacing: 2px; }
+#bigName[hidden] { display: none; }
+#bigName small { font-size: 24px; font-weight: 500; color: var(--muted); display: block; letter-spacing: 0; }
+#feedback { min-height: 30px; font-size: 20px; font-weight: 550; }
+#feedback.good { color: var(--good); } #feedback.bad { color: var(--bad); } #feedback.info { color: var(--muted); font-weight: 450; }
+.actions { display: flex; gap: 8px; justify-content: center; margin-top: 6px; }
+.actions button, .banner button { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--ink); cursor: pointer; font: inherit; font-size: 14px; }
+.banner button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.banner { display: none; position: absolute; inset: 0; background: var(--panel); border-radius: 12px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; z-index: 2; }
+.banner.show { display: flex; }
+.banner h2 { margin: 0; font-size: 26px; }
+.banner p { margin: 0; color: var(--muted); }
+.meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+@media (max-width: 560px) { .meters { grid-template-columns: 1fr; } }
+.meter .lbl { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+.meter .val { font-size: 18px; font-weight: 600; }
+.bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 4px; }
+.bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.bar > div.ok { background: var(--good); }
+.statsline { font-size: 13px; color: var(--muted); margin-top: 10px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+#keyboard { width: 100%; height: auto; max-height: 18vh; display: block; user-select: none; touch-action: manipulation; }
+.key { cursor: pointer; transition: fill .08s; }
+.key.white { fill: var(--key-white); stroke: #999; stroke-width: 1; }
+.key.black { fill: var(--key-black); stroke: #000; stroke-width: 1; }
+.key.good { fill: var(--good) !important; }
+.key.bad { fill: var(--bad) !important; }
+.key.hint { fill: #f2c94c !important; }
+.klabel { font-size: 10px; fill: #777; pointer-events: none; text-anchor: middle; }
+.klabel.c { fill: #333; font-weight: 700; }
+.kbhelp { font-size: 12px; color: var(--muted); margin-top: 6px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎹 Note Reader</h1>
+  <div style="display:flex;gap:18px;align-items:center">
+    <span id="lastKey" style="font-size:13px;color:var(--muted)"></span>
+    <div id="midiStatus"><span class="dot"></span><span id="midiText">Checking MIDI…</span></div>
+  </div>
+</header>
+
+<main>
+  <aside class="panel">
+    <div class="tabs">
+      <button data-mode="read">Read notes</button>
+      <button data-mode="find">Find keys</button>
+      <button data-mode="scale">Scales</button>
+    </div>
+    <div class="tabs" id="handTabs"><button data-hand="right">Right hand</button><button data-hand="left">Left hand</button></div>
+    <ul class="levels" id="levels"></ul>
+    <div class="settings">
+      <label><input type="checkbox" id="optLabels"> Show note names on keys</label>
+      <label><input type="checkbox" id="optOctave"> Exact octave required <span class="small">(notes &amp; scales)</span></label>
+      <label><input type="checkbox" id="optSound"> Sound for on-screen keys</label>
+      <label><input type="checkbox" id="optFingers"> Show fingering <span class="small">(scales)</span></label>
+      <div class="small" id="rangeText"></div>
+      <button class="linkbtn" id="rangeBtn">Set my keyboard range (press lowest + highest key)</button>
+      <button class="linkbtn" id="resetBtn">Reset all progress</button>
+    </div>
+  </aside>
+
+  <section class="stage">
+    <div class="panel prompt">
+      <div class="lvl" id="lvlName"></div>
+      <div class="instr" id="instr"></div>
+      <svg id="staff" viewBox="0 0 420 170"></svg>
+      <div id="bigName" hidden></div>
+      <div id="feedback"></div>
+      <div class="actions">
+        <button id="revealBtn">Show answer</button>
+        <button id="skipBtn">Skip</button>
+        <button id="restartBtn">↻ Restart round</button>
+      </div>
+      <div class="banner" id="banner">
+        <h2 id="bannerTitle"></h2>
+        <div id="bannerText"></div>
+        <div class="actions">
+          <button class="primary" id="nextBtn"></button>
+          <button id="stayBtn"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="meters">
+        <div class="meter"><div class="lbl"><span id="mL1">Round progress</span><span id="mR1"></span></div><div class="val" id="mN">0</div><div class="bar"><div id="bN"></div></div></div>
+        <div class="meter"><div class="lbl"><span id="mL2">Accuracy (first try)</span><span id="mR2">goal 90%</span></div><div class="val" id="mAcc">–</div><div class="bar"><div id="bAcc"></div></div></div>
+        <div class="meter"><div class="lbl"><span id="mL3">Speed (median)</span><span id="mR3"></span></div><div class="val" id="mSpd">–</div><div class="bar"><div id="bSpd"></div></div></div>
+      </div>
+      <div class="statsline"><span id="sessionLine"></span><span id="troubleLine"></span></div>
+    </div>
+
+    <div class="panel">
+      <svg id="keyboard"></svg>
+      <div class="kbhelp">No MIDI? Click the keys, or use your computer keyboard: <b>A W S E D F T G Y H U J K</b> = C to C · <b>Z / X</b> = octave down / up (now <span id="kbOct">C4</span>)</div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---------- Music basics ----------
+const LETTERS = ['C','D','E','F','G','A','B'];
+const SEMI = [0,2,4,5,7,9,11];
+const PC_NAMES_SHARP = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+
+function mk(letter, octave, acc = 0, clef) {
+  const i = LETTERS.indexOf(letter);
+  return { letter, octave, acc, d: octave * 7 + i, midi: 12 * (octave + 1) + SEMI[i] + acc, clef };
+}
+function parse(s) { return mk(s[0], parseInt(s.slice(1), 10)); }
+function accStr(a) { return a === 1 ? '♯' : a === -1 ? '♭' : ''; }
+function fullName(n) { return n.letter + accStr(n.acc) + n.octave; }
+function pcName(n) { return n.letter + accStr(n.acc); }
+function midiName(m) { return PC_NAMES_SHARP[m % 12] + (Math.floor(m / 12) - 1); }
+function nat(from, to) {
+  const a = parse(from), b = parse(to), out = [];
+  for (let d = a.d; d <= b.d; d++) out.push(mk(LETTERS[d % 7], Math.floor(d / 7)));
+  return out;
+}
+function withAcc(list) {
+  const out = [];
+  for (const n of list) {
+    out.push(n);
+    if (n.letter !== 'E' && n.letter !== 'B') out.push(mk(n.letter, n.octave, 1));
+    if (n.letter !== 'C' && n.letter !== 'F') out.push(mk(n.letter, n.octave, -1));
+  }
+  return out;
+}
+const MID_C_D = 28; // diatonic index of C4
+function clefs(list, staff) {
+  const out = [];
+  for (const n of list) {
+    if (staff !== 'grand') { out.push({ ...n, clef: staff }); continue; }
+    if (n.d > MID_C_D) out.push({ ...n, clef: 'treble' });
+    else if (n.d < MID_C_D) out.push({ ...n, clef: 'bass' });
+    else { out.push({ ...n, clef: 'treble' }); out.push({ ...n, clef: 'bass' }); }
+  }
+  return out;
+}
+const BOTTOM_D = { treble: 30, bass: 18 };   // E4 / G2 = bottom line
+const isLedger = n => n.d < BOTTOM_D[n.clef] - 1 || n.d > BOTTOM_D[n.clef] + 9;
+
+// ---------- Levels ----------
+function ledgerPool() {
+  // grand staff C2–C6 plus "crossover" notes written on ledger lines of the other clef
+  const base = clefs(nat('C2', 'C6'), 'grand');
+  const extra = [...nat('A3', 'B3').map(n => ({ ...n, clef: 'treble' })), ...nat('D4', 'E4').map(n => ({ ...n, clef: 'bass' }))];
+  return [...base, ...extra].map(n => ({ ...n, w: isLedger(n) ? 2.5 : 1 }));
+}
+const LEVELS = {
+  read: [
+    { id: 'r1', title: 'Middle C to G', note: 'Treble clef · 5 notes', staff: 'treble', pool: () => clefs(nat('C4', 'G4'), 'treble') },
+    { id: 'r2', title: 'Treble: C4 – C5', note: 'One octave from middle C', staff: 'treble', pool: () => clefs(nat('C4', 'C5'), 'treble') },
+    { id: 'r3', title: 'Whole treble staff', note: 'C4 – G5', staff: 'treble', pool: () => clefs(nat('C4', 'G5'), 'treble') },
+    { id: 'r4', title: 'Bass: C3 to middle C', note: 'Bass clef · left hand', staff: 'bass', pool: () => clefs(nat('C3', 'C4'), 'bass') },
+    { id: 'r5', title: 'Whole bass staff', note: 'F2 – C4', staff: 'bass', pool: () => clefs(nat('F2', 'C4'), 'bass') },
+    { id: 'r6', title: 'Grand staff', note: 'Both clefs mixed · F2 – G5', staff: 'grand', pool: () => clefs(nat('F2', 'G5'), 'grand') },
+    { id: 'r7', title: 'Ledger lines', note: 'C2 – C6, notes above & below', staff: 'grand', pool: ledgerPool },
+    { id: 'r8', title: 'Sharps & flats', note: 'Treble · C4 – C5', staff: 'treble', pool: () => clefs(withAcc(nat('C4', 'C5')), 'treble') },
+    { id: 'r9', title: 'Sharps & flats, grand staff', note: 'F2 – G5', staff: 'grand', pool: () => clefs(withAcc(nat('F2', 'G5')), 'grand') },
+    { id: 'r10', title: 'Phrases of 4 notes', note: 'Read ahead · no accidentals', staff: 'grand', seq: 4, pool: () => clefs(nat('F2', 'G5'), 'grand') },
+    { id: 'r11', title: 'Phrases with accidentals', note: 'Full range C2 – C6', staff: 'grand', seq: 4, pool: () => clefs(withAcc(nat('C2', 'C6')), 'grand') },
+  ],
+  find: [
+    { id: 'f1', title: 'White keys', note: 'Any octave · C D E F G A B', octave: false, pool: () => nat('C4', 'B4') },
+    { id: 'f2', title: 'All 12 keys', note: 'Any octave · with ♯ and ♭', octave: false, pool: () => withAcc(nat('C4', 'B4')) },
+    { id: 'f3', title: 'White keys + octave', note: 'C3 – C5 · e.g. "E3"', octave: true, pool: () => nat('C3', 'C5') },
+    { id: 'f4', title: 'Every key + octave', note: 'C2 – C6 · with ♯ and ♭', octave: true, pool: () => withAcc(nat('C2', 'C6')) },
+  ],
+  scale: [],   // filled in below (one exercise per scale)
+};
+
+const MODES = { read: 'Read notes', find: 'Find keys', scale: 'Scales' };
+const WINDOW = 20, ACC_GOAL = 0.9;
+const roundSize = lv => lv.round || WINDOW;
+const speedGoal = lv => lv.scale ? 2.0 : lv.seq ? 2.5 : 3.0;
+
+// ---------- Scales ----------
+const STEPS = { major: [2, 2, 1, 2, 2, 2, 1], minor: [2, 1, 2, 2, 1, 2, 2], harmonic: [2, 1, 2, 2, 1, 3, 1] };
+const TYPE_LABEL = { major: 'major', minor: 'natural minor', harmonic: 'harmonic minor' };
+function buildScale(spec, clef) {
+  const [tonic, type] = spec.split(' ');
+  const L = tonic[0], acc = tonic.includes('#') ? 1 : tonic.includes('b') ? -1 : 0;
+  const li = LETTERS.indexOf(L);
+  const oct = clef === 'treble' ? 4 : (li >= 3 ? 2 : 3);   // keep the left-hand scale inside the bass staff
+  const first = mk(L, oct, acc, clef);
+  const up = [first];
+  let midi = first.midi;
+  for (let i = 0; i < 7; i++) {
+    midi += STEPS[type][i];
+    const d = first.d + i + 1, letter = LETTERS[d % 7], o = Math.floor(d / 7);
+    up.push(mk(letter, o, midi - mk(letter, o).midi, clef));
+  }
+  // key signature comes from the major / natural minor form of the scale
+  const sig = {};
+  const natural = type === 'harmonic' ? buildScale(`${tonic} minor`, clef).notes.slice(0, 7) : up.slice(0, 7);
+  natural.forEach(n => { if (n.acc) sig[n.letter] = n.acc; });
+  return { name: `${L}${accStr(acc)} ${TYPE_LABEL[type]}`, notes: [...up, ...up.slice(0, 7).reverse()], sig };
+}
+// Standard one-octave fingerings (1 = thumb … 5 = pinky), bottom note to top note
+const FINGERING = {
+  treble: { default: '12312345', 'F major': '12341234', 'Bb major': '21231234', 'Eb major': '31234123',
+            'Ab major': '34123123', 'Db major': '23123412', 'F# major': '23412312' },
+  bass:   { default: '54321321', 'B major': '43214321', 'Bb major': '32143213', 'Eb major': '32143213',
+            'Ab major': '32143213', 'Db major': '32143213', 'F# major': '43213214' },
+};
+function scaleFingers(spec, clef) {
+  const key = spec.replace('harmonic', 'minor');          // harmonic minor uses the natural-minor fingering
+  const f = [...(FINGERING[clef][key] || FINGERING[clef].default)];
+  return [...f, ...f.slice(0, 7).reverse()];               // up, then the same fingers back down
+}
+const SHARP_ORDER = 'FCGDAEB', FLAT_ORDER = 'BEADGCF';
+const SIG_D = {   // staff positions (diatonic index) of key-signature accidentals
+  treble: { 1: [38, 35, 39, 36, 33, 37, 34], '-1': [34, 37, 33, 36, 32, 35, 31] },
+  bass:   { 1: [24, 21, 25, 22, 19, 23, 20], '-1': [20, 23, 19, 22, 18, 21, 17] },
+};
+function sigList(sig) {
+  const sharps = [...SHARP_ORDER].filter(l => sig[l] === 1), flats = [...FLAT_ORDER].filter(l => sig[l] === -1);
+  return sharps.length ? { acc: 1, letters: sharps } : { acc: -1, letters: flats };
+}
+// Scales: each scale is its own exercise that loops forever; stats are kept per scale and hand
+const SCALE_GROUPS = [
+  ['Major', ['C major', 'G major', 'F major', 'D major', 'Bb major', 'A major', 'Eb major', 'E major', 'Ab major', 'B major', 'Db major', 'F# major']],
+  ['Natural minor', ['A minor', 'E minor', 'D minor', 'G minor']],
+  ['Harmonic minor', ['A harmonic', 'E harmonic', 'D harmonic', 'G harmonic']],
+];
+function sigText(sig) {
+  const s = sigList(sig);
+  if (!s.letters.length) return 'no sharps or flats';
+  return `${s.letters.length} ${s.acc === 1 ? 'sharp' : 'flat'}${s.letters.length > 1 ? 's' : ''}: ${s.letters.map(l => l + accStr(s.acc)).join(' ')}`;
+}
+LEVELS.scale = SCALE_GROUPS.flatMap(([group, specs]) => specs.map((spec, i) => {
+  const sc = buildScale(spec, 'treble');
+  return { id: 'sc:' + spec, group: i === 0 ? group : null, title: sc.name, note: sigText(sc.sig), scales: [spec], scale: true };
+}));
+
+// ---------- Persistence ----------
+const STORE = 'noteReader.v1';
+function defaults() {
+  return { mode: 'read', level: { read: 0, find: 0, scale: 0 }, progress: {}, stats: { read: {}, find: {}, scale: {} },
+           runs: {}, settings: { labels: true, exactOctave: true, sound: true, fingers: true, hand: 'right', lo: 36, hi: 84 } };
+}
+let S = defaults();
+try { const raw = localStorage.getItem(STORE); if (raw) S = Object.assign(defaults(), JSON.parse(raw)); } catch (e) {}
+for (const k of ['settings', 'level', 'stats', 'runs']) S[k] = Object.assign(defaults()[k], S[k]);
+// Only ask for notes that exist on the user's keyboard (falls back to the full pool if the range excludes everything)
+function inRange(pool) {
+  const f = pool.filter(n => n.midi >= S.settings.lo && n.midi <= S.settings.hi);
+  return f.length ? f : pool;
+}
+function persist() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) {} }
+
+// ---------- State ----------
+let ch = null;          // current challenge
+let locked = false;
+let session = { right: 0, total: 0, streak: 0 };
+let hintMidi = null;
+
+const level = () => LEVELS[S.mode][S.level[S.mode]];
+const statKey = (n, lv) => (S.mode === 'find' && !lv.octave) ? pcName(n) : fullName(n);
+
+function weightOf(n, lv, avoid) {
+  const k = statKey(n, lv);
+  if (k === avoid) return 0;
+  const st = S.stats[S.mode][k];
+  const e = st ? st.e : 0.5;           // error tendency 0..1
+  const slow = st ? Math.min(st.t / 4, 1) : 0.5;
+  return (n.w || 1) * (0.25 + 3 * e + slow);
+}
+function weighted(list, lv, avoid) {
+  const ws = list.map(n => weightOf(n, lv, avoid));
+  let sum = ws.reduce((a, b) => a + b, 0);
+  if (sum <= 0) return list[Math.floor(Math.random() * list.length)];
+  let r = Math.random() * sum;
+  for (let i = 0; i < list.length; i++) { r -= ws[i]; if (r <= 0) return list[i]; }
+  return list[list.length - 1];
+}
+
+function newChallenge() {
+  ensureRound();
+  const lv = level();
+  if (lv.scale) return newScale(lv);
+  let pool = inRange(lv.pool());
+  const prevKey = ch && ch.items.length ? statKey(ch.items[ch.items.length - 1], lv) : null;
+  const items = [];
+  if (lv.seq) {
+    const clef = Math.random() < 0.5 ? 'treble' : 'bass';
+    const sameClef = pool.filter(n => n.clef === clef);
+    if (sameClef.length >= 2) pool = sameClef;
+    let cur = weighted(pool, lv, prevKey);
+    items.push(cur);
+    while (items.length < lv.seq) {
+      const near = pool.filter(n => Math.abs(n.d - cur.d) <= 4 && n.midi !== cur.midi);
+      cur = weighted(near.length ? near : pool, lv, statKey(cur, lv));
+      items.push(cur);
+    }
+  } else {
+    items.push(weighted(pool, lv, prevKey));
+  }
+  ch = { lv, items, pos: 0, attempts: 0, shownAt: performance.now(), ghost: null, flash: null };
+  hintMidi = null;
+  locked = false;
+  setFeedback('', '');
+  render();
+}
+
+function newScale(lv) {
+  const spec = lv.scales[0];
+  const clef = S.settings.hand === 'left' ? 'bass' : 'treble';
+  const sc = buildScale(spec, clef);
+  ch = { lv, items: sc.notes, pos: 0, attempts: 0, shownAt: performance.now(), ghost: null, flash: null,
+         sig: sc.sig, scaleName: sc.name, scaleSpec: spec, clef, fingers: scaleFingers(spec, clef),
+         run: { n: 0, ok: 0, t: 0 } };
+  hintMidi = null; locked = false;
+  render();   // feedback is kept, so the last run's summary stays visible
+}
+const runKey = () => level().id + ':' + S.settings.hand;
+function finishRun() {
+  const r = ch.run, acc = r.ok / r.n, avg = r.t / r.n;
+  const st = S.runs[runKey()] || (S.runs[runKey()] = { runs: 0, clean: 0, best: null, hist: [] });
+  st.runs++;
+  if (acc === 1) st.clean++;
+  const newBest = acc === 1 && (st.best === null || avg < st.best);
+  if (newBest) st.best = +avg.toFixed(2);
+  st.hist.push({ acc: +acc.toFixed(3), t: +avg.toFixed(2) });
+  if (st.hist.length > 50) st.hist.shift();
+  persist();
+  setFeedback(`✓ Run ${st.runs} done: ${Math.round(acc * 100)}% right first try, ${avg.toFixed(1)}s per note` +
+    (acc === 1 ? ' · clean run!' : '') + (newBest ? ' · new best time! 🎉' : '') + ' Again!', 'good');
+  renderLevels();
+}
+
+// ---------- Input handling ----------
+function handleNote(midi, fromScreen) {
+  if (fromScreen && S.settings.sound) beep(midi);
+  document.getElementById('lastKey').textContent = 'You played: ' + midiName(midi);
+  if (calib) { calibrate(midi); return; }
+  if (!ch || locked || banner.classList.contains('show')) { flashKey(midi, null); return; }
+  const lv = ch.lv, target = ch.items[ch.pos];
+  const exact = S.mode === 'find' ? lv.octave : S.settings.exactOctave;
+  const ok = exact ? midi === target.midi : (midi % 12) === (target.midi % 12);
+
+  if (ok) {
+    flashKey(midi, 'good');
+    const t = Math.min((performance.now() - ch.shownAt) / 1000, 10);
+    record(target, ch.attempts === 0, t);
+    ch.flash = { idx: ch.pos, cls: 'good' };
+    ch.ghost = null; hintMidi = null;
+    const nm = S.mode === 'find' && !lv.octave ? pcName(target) : fullName(target);
+    setFeedback(ch.attempts === 0 ? `✓ ${nm}` : `✓ ${nm} — got it`, 'good');
+    ch.pos++; ch.attempts = 0; ch.shownAt = performance.now();
+    render();
+    if (ch.pos >= ch.items.length) {
+      locked = true;
+      if (lv.scale) { finishRun(); setTimeout(newChallenge, 700); }
+      else if (round.ans.length >= roundSize(lv)) setTimeout(endRound, 350);
+      else setTimeout(newChallenge, lv.seq ? 450 : 250);
+    }
+  } else {
+    flashKey(midi, 'bad');
+    ch.attempts++;
+    if (ch.attempts === 1) session.streak = 0;
+    const played = midiName(midi);
+    let msg;
+    if ((midi % 12) === (target.midi % 12)) {
+      const dir = midi < target.midi ? 'higher' : 'lower';
+      const oct = Math.round(Math.abs(midi - target.midi) / 12);
+      msg = `Right note, wrong octave — you played ${played}. Go ${oct} octave${oct > 1 ? 's' : ''} ${dir}.`;
+    } else if (S.mode !== 'find') {
+      msg = `You played ${played} — the note is ${midi < target.midi ? 'higher' : 'lower'}.`;
+    } else {
+      msg = `That was ${exact ? played : PC_NAMES_SHARP[midi % 12]}. Try again.`;
+    }
+    if (ch.attempts >= 2) {
+      hintMidi = target.midi;
+      msg += ` Hint: it's ${S.mode === 'find' && !lv.octave ? pcName(target) : fullName(target)} (highlighted).`;
+    }
+    setFeedback(msg, 'bad');
+    if (S.mode !== 'find') ch.ghost = { midi, clef: target.clef, prefer: target.acc };
+    ch.flash = { idx: ch.pos, cls: 'bad' };
+    render();
+  }
+}
+
+function record(n, ok, t) {
+  const lv = ch.lv;
+  const p = S.progress[lv.id] || (S.progress[lv.id] = { h: [], passed: false });
+  p.h.push({ ok, t: +t.toFixed(2) });
+  if (p.h.length > 60) p.h.splice(0, p.h.length - 60);
+  const k = statKey(n, lv);
+  const st = S.stats[S.mode][k] || (S.stats[S.mode][k] = { e: 0.5, t: 3, n: 0 });
+  st.e = st.e * 0.7 + (ok ? 0 : 1) * 0.3;
+  st.t = st.t * 0.7 + t * 0.3;
+  st.n++;
+  session.total++; if (ok) { session.right++; session.streak++; }
+  round.ans.push({ ok, t });
+  if (ch.run) { ch.run.n++; ch.run.ok += ok ? 1 : 0; ch.run.t += t; }
+  persist();
+}
+
+// A level is played in rounds of WINDOW notes. A round ends with a result screen:
+// pass -> next level; not yet -> try again.
+let round = { id: null, ans: [] };
+function ensureRound() { if (round.id !== level().id + S.mode) round = { id: level().id + S.mode, ans: [] }; }
+function restartRound() { round = { id: null, ans: [] }; banner.classList.remove('show'); ch = null; newChallenge(); }
+
+function mastery(lv) {
+  const h = round.ans;
+  const n = h.length;
+  const acc = n ? h.filter(x => x.ok).length / n : 0;
+  const ts = h.filter(x => x.ok).map(x => x.t).sort((a, b) => a - b);
+  const med = ts.length ? ts[Math.floor((ts.length - 1) / 2)] : null;
+  const goal = speedGoal(lv);
+  return { n, acc, med, goal, pass: n >= roundSize(lv) && acc >= ACC_GOAL && med !== null && med <= goal };
+}
+
+function showBanner(title, html, primary, secondary) {
+  document.getElementById('bannerTitle').textContent = title;
+  document.getElementById('bannerText').innerHTML = html;
+  const nb = document.getElementById('nextBtn'), sb = document.getElementById('stayBtn');
+  nb.textContent = primary.label; nb.onclick = primary.fn;
+  sb.style.display = secondary ? '' : 'none';
+  if (secondary) { sb.textContent = secondary.label; sb.onclick = secondary.fn; }
+  banner.classList.add('show');
+}
+
+function endRound() {
+  const lv = ch.lv, m = mastery(lv);
+  const p = S.progress[lv.id] || (S.progress[lv.id] = { h: [], passed: false });
+  const accOk = m.acc >= ACC_GOAL, spdOk = m.med !== null && m.med <= m.goal;
+  const lines =
+    `<div style="font-size:18px;line-height:1.8">${accOk ? '✅' : '❌'} Right on first try: <b>${Math.round(m.acc * 100)}%</b> (need 90%)<br>` +
+    `${spdOk ? '✅' : '❌'} Typical answer time: <b>${m.med === null ? '–' : m.med.toFixed(1) + 's'}</b> (need ${m.goal}s or less)</div>`;
+  const repeat = { label: '↻ Play this level again', fn: restartRound };
+  if (m.pass) {
+    p.passed = true; persist(); renderLevels();
+    const idx = S.level[S.mode], next = LEVELS[S.mode][idx + 1];
+    const order = Object.keys(MODES), other = order[(order.indexOf(S.mode) + 1) % order.length];
+    showBanner('🎉 Level passed!', lines + (next ? `<p>Next up: “${next.title}”</p>` : '<p>That was the last level in this mode!</p>'),
+      next ? { label: 'Next level →', fn: () => selectLevel(idx + 1) }
+           : { label: `Switch to ${MODES[other]} →`, fn: () => switchMode(other) },
+      repeat);
+  } else {
+    showBanner('Round finished — not passed yet', lines + '<p>Have another go — slow notes and mistakes come up more often, so you practise exactly what you need.</p>',
+      { label: '↻ Try again', fn: restartRound },
+      S.level[S.mode] > 0 ? { label: '← Easier level', fn: () => selectLevel(S.level[S.mode] - 1) } : null);
+  }
+  renderMeters();
+}
+
+// ---------- Rendering ----------
+const NS = 'http://www.w3.org/2000/svg';
+const staffEl = document.getElementById('staff');
+const banner = document.getElementById('banner');
+const GAP = 12, HALF = GAP / 2;
+
+function spellMidi(m, prefer) {
+  const pc = m % 12, oct = Math.floor(m / 12) - 1;
+  const ni = SEMI.indexOf(pc);
+  if (ni >= 0) return mk(LETTERS[ni], oct);
+  if (prefer === -1) { const i = SEMI.indexOf(pc + 1); return mk(LETTERS[i], oct, -1); }
+  const i = SEMI.indexOf(pc - 1); return mk(LETTERS[i], oct, 1);
+}
+
+function drawStaff() {
+  const lv = ch.lv, staff = lv.scale ? ch.clef : lv.staff, grand = staff === 'grand';
+  const n = ch.items.length;
+  const sig = lv.scale ? sigList(ch.sig) : { letters: [] };
+  const SP = 34, startX = 82 + sig.letters.length * 11;          // scales: fixed spacing after the key signature
+  const W = lv.scale ? startX + n * SP + 6 : 420, H = grand ? 262 : 172;
+  const tops = grand ? { treble: 58, bass: 166 } : { [staff]: 62 };
+  const yOf = (clef, d) => tops[clef] + 4 * GAP - (d - BOTTOM_D[clef]) * HALF;
+  let s = '';
+  const ink = 'var(--staff)';
+  for (const clef in tops) {
+    for (let i = 0; i < 5; i++) s += `<line x1="8" x2="${W - 8}" y1="${tops[clef] + i * GAP}" y2="${tops[clef] + i * GAP}" stroke="${ink}" stroke-width="1.2"/>`;
+    // Clef glyphs: fonts differ per system, so they are fitted to the staff after rendering (fitClefs)
+    const t = tops[clef];
+    if (clef === 'treble') s += `<text class="clef" data-x="14" data-y1="${t - 17}" data-y2="${t + 4 * GAP + 19}" x="0" y="0" font-size="60" font-family="'Noto Music','Segoe UI Symbol',serif" fill="${ink}">𝄞</text>`;
+    else s += `<text class="clef" data-x="16" data-y1="${t - 1}" data-y2="${t + 3 * GAP + 2}" x="0" y="0" font-size="60" font-family="'Noto Music','Segoe UI Symbol',serif" fill="${ink}">𝄢</text>`;
+    sig.letters.forEach((_, i) => {
+      const y = yOf(clef, SIG_D[clef][sig.acc][i]), x = 66 + i * 11;
+      s += sig.acc === 1 ? sharpSVG(x, y, ink) : flatSVG(x, y, ink);
+    });
+  }
+  if (grand) {
+    s += `<line x1="8" x2="8" y1="${tops.treble}" y2="${tops.bass + 4 * GAP}" stroke="${ink}" stroke-width="1.6"/>`;
+    s += `<path d="M4 ${tops.treble} q-8 ${(tops.bass + 48 - tops.treble) / 4} 0 ${(tops.bass + 48 - tops.treble) / 2} q-8 ${(tops.bass + 48 - tops.treble) / 4} 0 ${(tops.bass + 48 - tops.treble) / 2}" fill="none" stroke="${ink}" stroke-width="2.2"/>`;
+  }
+  s += `<line x1="${W - 8}" x2="${W - 8}" y1="${grand ? tops.treble : tops[staff]}" y2="${(grand ? tops.bass : tops[staff]) + 4 * GAP}" stroke="${ink}" stroke-width="1.6"/>`;
+
+  const xs = lv.scale ? ch.items.map((_, i) => startX + 14 + i * SP)
+    : n === 1 ? [235] : ch.items.map((_, i) => 125 + i * ((W - 150) / n) + 20);
+
+  if (n > 1 && ch.pos < n) {
+    const x = xs[ch.pos];
+    const y1 = grand ? tops.treble - 30 : tops[staff] - 30, y2 = grand ? tops.bass + 78 : tops[staff] + 78;
+    const hw = lv.scale ? 15 : 22;
+    s += `<rect x="${x - hw}" y="${y1}" width="${hw * 2}" height="${y2 - y1}" rx="8" fill="var(--accent-soft)"/>`;
+  }
+
+  ch.items.forEach((note, i) => {
+    let color = ink;
+    if (i < ch.pos) color = 'var(--done)';
+    if (ch.flash && ch.flash.idx === i) color = ch.flash.cls === 'good' ? 'var(--good)' : (i === ch.pos ? ink : color);
+    s += noteSVG(note, xs[i], yOf, color, 1, lv.scale ? ch.sig : null);
+  });
+  if (lv.scale && ch.fingers && S.settings.fingers) {
+    // one row of finger numbers above everything (stems included)
+    const tops2 = ch.items.map(nt => { const y = yOf(nt.clef, nt.d); return nt.d < BOTTOM_D[nt.clef] + 4 ? y - 36 : y - 8; });
+    const fy = Math.max(14, Math.min(tops[staff] - 14, ...tops2) - 8);
+    ch.items.forEach((_, i) => {
+      s += `<text x="${xs[i]}" y="${fy}" text-anchor="middle" font-size="14" font-weight="700" fill="${i === ch.pos ? 'var(--accent)' : 'var(--muted)'}">${ch.fingers[i]}</text>`;
+    });
+  }
+
+  if (ch.ghost && n === 1) {
+    const g = spellMidi(ch.ghost.midi, ch.ghost.prefer);
+    const gn = { ...g, clef: ch.ghost.clef };
+    const y = yOf(gn.clef, gn.d);
+    if (y > 5 && y < H - 5) s += noteSVG(gn, xs[ch.pos] + 34, yOf, 'var(--bad)', 0.55);
+  }
+  staffEl.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  staffEl.innerHTML = s;
+  fitClefs();
+}
+function fitClefs() {
+  staffEl.querySelectorAll('text.clef').forEach(t => {
+    let b; try { b = t.getBBox(); } catch (e) { return; }
+    if (!b || !b.height) return;
+    const y1 = +t.dataset.y1, y2 = +t.dataset.y2, k = (y2 - y1) / b.height;
+    t.setAttribute('transform', `translate(${+t.dataset.x - b.x * k} ${y1 - b.y * k}) scale(${k})`);
+  });
+}
+
+function noteSVG(n, x, yOf, color, op, keySig) {
+  const y = yOf(n.clef, n.d);
+  const bd = BOTTOM_D[n.clef], td = bd + 8;
+  let s = `<g opacity="${op}">`;
+  for (let l = bd - 2; l >= n.d; l -= 2) s += `<line x1="${x - 13}" x2="${x + 13}" y1="${yOf(n.clef, l)}" y2="${yOf(n.clef, l)}" stroke="${color}" stroke-width="1.4"/>`;
+  for (let l = td + 2; l <= n.d; l += 2) s += `<line x1="${x - 13}" x2="${x + 13}" y1="${yOf(n.clef, l)}" y2="${yOf(n.clef, l)}" stroke="${color}" stroke-width="1.4"/>`;
+  s += `<ellipse cx="${x}" cy="${y}" rx="7.4" ry="5.3" transform="rotate(-20 ${x} ${y})" fill="${color}"/>`;
+  const up = n.d < bd + 4;
+  s += up ? `<line x1="${x + 6.6}" x2="${x + 6.6}" y1="${y - 1}" y2="${y - 36}" stroke="${color}" stroke-width="1.5"/>`
+          : `<line x1="${x - 6.6}" x2="${x - 6.6}" y1="${y + 1}" y2="${y + 36}" stroke="${color}" stroke-width="1.5"/>`;
+  // with a key signature, only draw accidentals that differ from it (e.g. the raised 7th of harmonic minor)
+  const shown = keySig ? (n.acc !== (keySig[n.letter] || 0) ? n.acc : null) : (n.acc || null);
+  if (shown === 1) s += sharpSVG(x - 21, y, color);
+  if (shown === -1) s += flatSVG(x - 20, y, color);
+  if (shown === 0) s += naturalSVG(x - 20, y, color);
+  return s + '</g>';
+}
+function sharpSVG(x, y, c) {
+  return `<g stroke="${c}" stroke-linecap="butt">
+    <line x1="${x - 2.5}" x2="${x - 2.5}" y1="${y - 11}" y2="${y + 13}" stroke-width="1.3"/>
+    <line x1="${x + 2.5}" x2="${x + 2.5}" y1="${y - 13}" y2="${y + 11}" stroke-width="1.3"/>
+    <line x1="${x - 6}" x2="${x + 6}" y1="${y - 2}" y2="${y - 6}" stroke-width="3"/>
+    <line x1="${x - 6}" x2="${x + 6}" y1="${y + 6}" y2="${y + 2}" stroke-width="3"/></g>`;
+}
+function naturalSVG(x, y, c) {
+  return `<g stroke="${c}"><line x1="${x - 3}" x2="${x - 3}" y1="${y - 12}" y2="${y + 4}" stroke-width="1.3"/>
+    <line x1="${x + 3}" x2="${x + 3}" y1="${y - 4}" y2="${y + 12}" stroke-width="1.3"/>
+    <line x1="${x - 3}" x2="${x + 3}" y1="${y - 2}" y2="${y - 4}" stroke-width="2.6"/>
+    <line x1="${x - 3}" x2="${x + 3}" y1="${y + 4}" y2="${y + 2}" stroke-width="2.6"/></g>`;
+}
+function flatSVG(x, y, c) {
+  return `<g><line x1="${x - 3}" x2="${x - 3}" y1="${y - 17}" y2="${y + 5}" stroke="${c}" stroke-width="1.4"/>
+    <path d="M${x - 3} ${y + 5} C ${x + 8} ${y - 1}, ${x + 6} ${y - 8}, ${x - 3} ${y - 2}" fill="none" stroke="${c}" stroke-width="2.2"/></g>`;
+}
+
+function render() {
+  const lv = ch.lv;
+  document.getElementById('lvlName').textContent = lv.scale
+    ? `${lv.title} · ${S.settings.hand} hand · repeats until you pick another scale`
+    : `Level ${S.level[S.mode] + 1}: ${lv.title} · round of ${roundSize(lv)} notes — pass with 90% right on first try and ≤ ${speedGoal(lv)}s per note`;
+  const big = document.getElementById('bigName');
+  if (S.mode !== 'find') {
+    staffEl.style.display = ''; big.hidden = true;
+    document.getElementById('instr').textContent = lv.scale
+      ? `${ch.scaleName} — play up and back down (${ch.clef === 'bass' ? 'left' : 'right'} hand) · key signature: ${sigText(ch.sig)}`
+      : lv.seq ? 'Play these notes from left to right' : 'Play this note';
+    drawStaff();
+  } else {
+    staffEl.style.display = 'none'; big.hidden = false;
+    const t = ch.items[0];
+    document.getElementById('instr').textContent = 'Find and play this key';
+    const done = ch.pos >= 1;
+    big.style.color = done ? 'var(--good)' : '';
+    big.innerHTML = (lv.octave ? fullName(t) : pcName(t)) + `<small>${lv.octave ? 'exact octave' : 'any octave'}</small>`;
+  }
+  renderKeyboardMarks();
+  renderMeters();
+}
+
+function setFeedback(text, cls) { const f = document.getElementById('feedback'); f.textContent = text; f.className = cls; }
+
+function setMeter(i, label, right, val, pct, ok) {
+  document.getElementById('mL' + i).textContent = label;
+  document.getElementById('mR' + i).textContent = right;
+  document.getElementById(['mN', 'mAcc', 'mSpd'][i - 1]).textContent = val;
+  const b = document.getElementById(['bN', 'bAcc', 'bSpd'][i - 1]);
+  b.style.width = Math.max(0, Math.min(pct, 1)) * 100 + '%'; b.className = ok ? 'ok' : '';
+}
+function renderScaleMeters() {
+  const st = S.runs[runKey()] || { runs: 0, clean: 0, best: null, hist: [] };
+  const last = st.hist[st.hist.length - 1];
+  const pos = ch ? Math.min(ch.pos, ch.items.length) : 0, len = ch ? ch.items.length : 15;
+  setMeter(1, 'Runs played', `${st.clean} clean · this run ${pos}/${len}`, String(st.runs), pos / len, pos >= len);
+  setMeter(2, 'Last run: right first try', '', last ? Math.round(last.acc * 100) + '%' : '–', last ? last.acc : 0, last && last.acc === 1);
+  setMeter(3, 'Last run: time per note', st.best !== null ? `best clean run ${st.best.toFixed(1)}s` : '',
+    last ? last.t.toFixed(1) + 's' : '–', last && st.best ? st.best / last.t : 0, last && st.best !== null && last.t <= st.best);
+  const recent = st.hist.slice(-8).map(h => `${Math.round(h.acc * 100)}%/${h.t.toFixed(1)}s`).join(' · ');
+  document.getElementById('sessionLine').textContent = recent ? `Recent runs: ${recent}` : 'Play the scale up and down; it starts again automatically.';
+  document.getElementById('troubleLine').textContent = '';
+}
+function renderMeters() {
+  const lv = level();
+  if (lv.scale) return renderScaleMeters();
+  const m = mastery(lv);
+  ['Round progress', 'Accuracy (first try)', 'Speed (median)'].forEach((t, i) => document.getElementById('mL' + (i + 1)).textContent = t);
+  document.getElementById('mR2').textContent = 'goal 90%';
+  const RS = roundSize(lv);
+  document.getElementById('mN').textContent = `${Math.min(m.n, RS)} / ${RS}`;
+  document.getElementById('mR1').textContent = 'notes in this round';
+  const bN = document.getElementById('bN'); bN.style.width = (Math.min(m.n, RS) / RS * 100) + '%'; bN.className = m.n >= RS ? 'ok' : '';
+  document.getElementById('mAcc').textContent = m.n ? Math.round(m.acc * 100) + '%' : '–';
+  const bA = document.getElementById('bAcc'); bA.style.width = Math.min(m.acc / ACC_GOAL, 1) * 100 + '%'; bA.className = m.acc >= ACC_GOAL ? 'ok' : '';
+  document.getElementById('mR3').textContent = `goal ≤ ${m.goal}s${lv.seq ? '/note' : ''}`;
+  document.getElementById('mSpd').textContent = m.med !== null ? m.med.toFixed(1) + 's' : '–';
+  const bS = document.getElementById('bSpd'); bS.style.width = (m.med === null ? 0 : Math.min(m.goal / m.med, 1) * 100) + '%'; bS.className = m.med !== null && m.med <= m.goal ? 'ok' : '';
+  document.getElementById('sessionLine').textContent = `This session: ${session.right}/${session.total} first-try · streak ${session.streak}`;
+  const st = S.stats[S.mode];
+  const trouble = Object.entries(st).filter(([, v]) => v.n >= 2 && v.e > 0.3).sort((a, b) => b[1].e - a[1].e).slice(0, 4).map(([k]) => k);
+  document.getElementById('troubleLine').textContent = trouble.length ? `Practice more: ${trouble.join(', ')}` : '';
+}
+
+function renderLevels() {
+  const ul = document.getElementById('levels');
+  ul.innerHTML = '';
+  document.getElementById('handTabs').style.display = S.mode === 'scale' ? '' : 'none';
+  document.querySelectorAll('#handTabs button').forEach(b => b.classList.toggle('active', b.dataset.hand === S.settings.hand));
+  LEVELS[S.mode].forEach((lv, i) => {
+    if (lv.group) { const h = document.createElement('li'); h.className = 'group'; h.textContent = lv.group; ul.appendChild(h); }
+    const p = S.progress[lv.id];
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    if (i === S.level[S.mode]) b.classList.add('current');
+    if (p?.passed) b.classList.add('passed');
+    if (lv.scale) {
+      const st = S.runs[lv.id + ':' + S.settings.hand];
+      const info = st ? ` · ${st.runs} run${st.runs === 1 ? '' : 's'}${st.best !== null ? ` · best ${st.best.toFixed(1)}s` : ''}` : '';
+      b.innerHTML = `<span class="ico">${i === S.level[S.mode] ? '▶' : '♪'}</span><span><div class="t">${lv.title}</div><div class="n">${lv.note}${info}</div></span>`;
+    } else
+    b.innerHTML = `<span class="ico">${p?.passed ? '✓' : i === S.level[S.mode] ? '▶' : i + 1}</span><span><div class="t">${lv.title}</div><div class="n">${lv.note}</div></span>`;
+    b.onclick = () => { selectLevel(i); };
+    li.appendChild(b); ul.appendChild(li);
+  });
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.mode === S.mode));
+}
+
+function switchMode(mode) {
+  S.mode = mode; persist(); round.id = null; setFeedback('', ''); banner.classList.remove('show'); ch = null; renderLevels(); newChallenge();
+}
+function selectLevel(i) {
+  S.level[S.mode] = i; persist(); setFeedback('', '');
+  round.id = null;
+  banner.classList.remove('show');
+  ch = null;
+  renderLevels(); newChallenge();
+}
+
+// ---------- On-screen keyboard ----------
+const isBlack = m => [1, 3, 6, 8, 10].includes(m % 12);
+let KB_LO = 36, KB_HI = 84; // drawn range, follows the user's keyboard range
+const kbEl = document.getElementById('keyboard');
+let keyEls = {}, keyGeom = {};
+kbEl.addEventListener('pointerdown', e => {
+  const m = e.target.dataset && e.target.dataset.m;
+  if (m) { e.preventDefault(); handleNote(+m, true); }
+});
+function buildKeyboard() {
+  KB_LO = S.settings.lo; KB_HI = S.settings.hi;
+  if (isBlack(KB_LO)) KB_LO--;           // start and end on white keys
+  if (isBlack(KB_HI)) KB_HI++;
+  keyEls = {}; keyGeom = {};
+  const W = 26, H = 120, BW = 16, BH = 76;
+  let x = 0, whites = '', blacks = '';
+  for (let m = KB_LO; m <= KB_HI; m++) {
+    const black = [1, 3, 6, 8, 10].includes(m % 12);
+    if (!black) {
+      const name = PC_NAMES_SHARP[m % 12];
+      const isC = m % 12 === 0;
+      whites += `<rect class="key white" data-m="${m}" x="${x}" y="0" width="${W}" height="${H}" rx="3"/>`;
+      keyGeom[m] = { cx: x + W / 2, cy: H - 44, black: false };
+      whites += `<text class="klabel lab${isC ? ' c' : ''}" x="${x + W / 2}" y="${H - 8}">${isC ? 'C' + (m / 12 - 1) : name}</text>`;
+      if (m === 60) whites += `<circle cx="${x + W / 2}" cy="${H - 26}" r="3" fill="var(--accent)" pointer-events="none"/>`;
+      x += W;
+    } else {
+      blacks += `<rect class="key black" data-m="${m}" x="${x - BW / 2}" y="0" width="${BW}" height="${BH}" rx="2"/>`;
+      keyGeom[m] = { cx: x, cy: BH - 14, black: true };
+    }
+  }
+  kbEl.setAttribute('viewBox', `-1 -1 ${x + 2} ${H + 2}`);
+  kbEl.innerHTML = whites + blacks + '<g id="fingerLayer" pointer-events="none"></g>';
+  kbEl.querySelectorAll('.key').forEach(r => { keyEls[r.dataset.m] = r; });
+  applyLabels();
+  const keys = S.settings.hi - S.settings.lo + 1;
+  document.getElementById('rangeText').textContent = `Keyboard: ${midiName(S.settings.lo)} – ${midiName(S.settings.hi)} (${keys} keys)`;
+}
+
+// ---------- Keyboard range calibration ----------
+let calib = null, calibLo = null;
+function startCalib() {
+  calib = 'lo'; banner.classList.remove('show');
+  setFeedback('Press the LOWEST key on your keyboard…', 'info');
+}
+function calibrate(m) {
+  if (calib === 'lo') { calibLo = m; calib = 'hi'; setFeedback(`Lowest: ${midiName(m)}. Now press the HIGHEST key…`, 'info'); return; }
+  calib = null;
+  S.settings.lo = Math.min(calibLo, m); S.settings.hi = Math.max(calibLo, m); persist();
+  buildKeyboard();
+  newChallenge();
+  setFeedback(`Range saved: ${midiName(S.settings.lo)} – ${midiName(S.settings.hi)}. Only notes in this range will be asked.`, 'good');
+}
+function applyLabels() { kbEl.querySelectorAll('.lab').forEach(t => t.style.display = S.settings.labels ? '' : 'none'); }
+function flashKey(m, cls) {
+  const el = keyEls[m]; if (!el) return;
+  el.classList.remove('good', 'bad');
+  if (!cls) return;
+  void el.getBBox(); el.classList.add(cls);
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove(cls), 450);
+}
+function renderFingerLayer() {
+  const g = document.getElementById('fingerLayer'); if (!g) return;
+  let s = '';
+  if (ch && ch.lv.scale && ch.fingers && S.settings.fingers) {
+    const cur = ch.items[ch.pos];
+    ch.items.forEach((n, i) => {
+      const k = keyGeom[n.midi]; if (!k || (i > 0 && ch.items.slice(0, i).some(o => o.midi === n.midi))) return;
+      const active = cur && cur.midi === n.midi;
+      s += `<circle cx="${k.cx}" cy="${k.cy}" r="${k.black ? 7 : 9}" fill="${active ? 'var(--accent)' : (k.black ? '#fff' : 'var(--accent-soft)')}" stroke="var(--accent)" stroke-width="1.2"/>`;
+      s += `<text x="${k.cx}" y="${k.cy + 4}" text-anchor="middle" font-size="${k.black ? 10 : 12}" font-weight="700" fill="${active ? '#fff' : 'var(--accent)'}">${ch.fingers[i]}</text>`;
+    });
+  }
+  g.innerHTML = s;
+}
+function renderKeyboardMarks() {
+  renderFingerLayer();
+  Object.values(keyEls).forEach(el => el.classList.remove('hint'));
+  if (hintMidi !== null) {
+    const anyOctave = S.mode === 'find' ? !ch.lv.octave : !S.settings.exactOctave;
+    if (anyOctave) {
+      for (let m = KB_LO; m <= KB_HI; m++) if (m % 12 === hintMidi % 12) keyEls[m].classList.add('hint');
+    } else if (keyEls[hintMidi]) keyEls[hintMidi].classList.add('hint');
+  }
+}
+
+// ---------- Sound (only for on-screen / computer keys) ----------
+let actx = null;
+function beep(m) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (m - 69) / 12);
+    g.gain.setValueAtTime(0.25, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.8);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.8);
+  } catch (e) {}
+}
+
+// ---------- Computer keyboard ----------
+let kbOct = 4;
+const KEYMAP = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14 };
+document.addEventListener('keydown', e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z') { kbOct = Math.max(2, kbOct - 1); document.getElementById('kbOct').textContent = 'C' + kbOct; return; }
+  if (k === 'x') { kbOct = Math.min(6, kbOct + 1); document.getElementById('kbOct').textContent = 'C' + kbOct; return; }
+  if (k in KEYMAP) { e.preventDefault(); handleNote(12 * (kbOct + 1) + KEYMAP[k], true); }
+});
+
+// ---------- MIDI ----------
+function setMidiStatus(text, on) {
+  document.getElementById('midiText').textContent = text;
+  document.getElementById('midiStatus').classList.toggle('on', !!on);
+}
+function initMidi() {
+  if (!navigator.requestMIDIAccess) { setMidiStatus('Web MIDI not supported here — use Chrome or Edge', false); return; }
+  navigator.requestMIDIAccess().then(access => {
+    const hook = () => {
+      const names = [];
+      access.inputs.forEach(inp => { inp.onmidimessage = onMidi; names.push(inp.name); });
+      setMidiStatus(names.length ? 'MIDI: ' + names.join(', ') : 'No MIDI device found — plug in your keyboard', names.length > 0);
+    };
+    hook();
+    access.onstatechange = hook;
+  }).catch(() => setMidiStatus('MIDI access was blocked — allow it in the browser', false));
+}
+function onMidi(ev) {
+  const [st, note, vel] = ev.data;
+  if ((st & 0xf0) === 0x90 && vel > 0) handleNote(note, false);
+}
+
+// ---------- Wiring ----------
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => switchMode(b.dataset.mode));
+document.getElementById('restartBtn').onclick = restartRound;
+document.querySelectorAll('#handTabs button').forEach(b => b.onclick = () => {
+  S.settings.hand = b.dataset.hand; persist(); ch = null; setFeedback('', ''); renderLevels(); newChallenge();
+});
+document.getElementById('skipBtn').onclick = () => { newChallenge(); };
+document.getElementById('revealBtn').onclick = () => {
+  if (!ch || ch.pos >= ch.items.length) return;
+  const t = ch.items[ch.pos];
+  ch.attempts = Math.max(ch.attempts, 1); hintMidi = t.midi;
+  setFeedback(`It's ${S.mode === 'find' && !ch.lv.octave ? pcName(t) : fullName(t)} — now play it.`, 'info');
+  render();
+};
+const bindOpt = (id, key, after) => {
+  const el = document.getElementById(id); el.checked = S.settings[key];
+  el.onchange = () => { S.settings[key] = el.checked; persist(); after && after(); el.blur(); };
+};
+bindOpt('optLabels', 'labels', applyLabels);
+bindOpt('optOctave', 'exactOctave');
+bindOpt('optSound', 'sound');
+bindOpt('optFingers', 'fingers', () => ch && render());
+document.getElementById('rangeBtn').onclick = startCalib;
+document.getElementById('resetBtn').onclick = () => {
+  if (!confirm('Reset all levels and statistics?')) return;
+  const keep = S.settings; S = defaults(); S.settings = keep; persist();
+  session = { right: 0, total: 0, streak: 0 }; ch = null; renderLevels(); newChallenge();
+};
+
+buildKeyboard();
+renderLevels();
+newChallenge();
+initMidi();
+if (document.fonts) document.fonts.ready.then(() => ch && S.mode !== 'find' && drawStaff());
+</script>
+</body>
+</html>
