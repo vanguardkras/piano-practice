@@ -3,6 +3,9 @@ import { midiName, pitchClassOfMidi } from '@/music/notes'
 /** Longest time (seconds) one answer can count for, so a pause doesn't ruin the stats. */
 export const MAX_ANSWER_SECONDS = 10
 
+/** Keys pressed closer together than this (ms) were played at the same time, not one after another. */
+export const PRESSED_TOGETHER_MS = 60
+
 /** Is the played key the target? With `exactOctave` off, any octave of the right note counts. */
 export function isCorrectKey(playedMidi, targetMidi, exactOctave) {
   return exactOctave ? playedMidi === targetMidi : playedMidi % 12 === targetMidi % 12

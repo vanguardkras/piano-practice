@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
-import { noteName } from '@/music/notes'
+import { midiName, noteName } from '@/music/notes'
 import { SCALE_EXERCISES, buildScale, describeKeySignature, scaleFingering } from '@/music/scales'
-import { MAX_ANSWER_SECONDS, describeMiss, isCorrectKey } from '@/practice/answers'
+import { MAX_ANSWER_SECONDS, PRESSED_TOGETHER_MS, describeMiss, isCorrectKey } from '@/practice/answers'
 import { useProgressStore } from '@/stores/progress'
 import { useSettingsStore } from '@/stores/settings'
 import { useKeyMarks } from './useKeyMarks'
@@ -33,9 +33,10 @@ export function useScaleExercise() {
   const attempts = ref(0) // wrong tries on the current note
   const feedback = ref({ text: '', kind: '' })
   const flash = ref(null)
-  let run = null // { notes, firstTry, seconds } for the current play-through
+  let run = [] // the current play-through: one { firstTry, seconds } per note played
   let noteStartedAt = 0
-  let waiting = false
+  let lastCorrect = { midi: null, at: 0 } // to catch extra keys pressed together with it
+  let phase = 'playing' // 'playing' | 'finishing' (last note played, still catching extra keys) | 'waiting'
 
   const currentNote = computed(() => scale.value.notes[position.value] ?? null)
 
@@ -43,9 +44,10 @@ export function useScaleExercise() {
     position.value = 0
     attempts.value = 0
     flash.value = null
-    run = { notes: 0, firstTry: 0, seconds: 0 }
+    run = []
     noteStartedAt = performance.now()
-    waiting = false
+    lastCorrect = { midi: null, at: 0 }
+    phase = 'playing'
     keyMarks.clearHint()
     if (!keepFeedback) feedback.value = { text: '', kind: '' }
   }
@@ -63,17 +65,19 @@ export function useScaleExercise() {
   }
 
   function handleKey(midi) {
-    if (waiting) return
+    if (phase === 'waiting') return
+    const pressedTogether = run.length > 0 && midi !== lastCorrect.midi && performance.now() - lastCorrect.at < PRESSED_TOGETHER_MS
+    if (pressedTogether) return onExtraKey(midi)
+    if (phase === 'finishing') return
     const target = currentNote.value
     if (isCorrectKey(midi, target.midi, settings.exactOctave)) onCorrect(midi, target)
     else onWrong(midi, target)
   }
 
   function onCorrect(midi, target) {
-    const firstTry = attempts.value === 0
-    run.notes++
-    if (firstTry) run.firstTry++
-    run.seconds += Math.min((performance.now() - noteStartedAt) / 1000, MAX_ANSWER_SECONDS)
+    const now = performance.now()
+    run.push({ firstTry: attempts.value === 0, seconds: Math.min((now - noteStartedAt) / 1000, MAX_ANSWER_SECONDS) })
+    lastCorrect = { midi, at: now }
 
     keyMarks.flash(midi, 'good')
     keyMarks.clearHint()
@@ -82,8 +86,22 @@ export function useScaleExercise() {
 
     position.value++
     attempts.value = 0
-    noteStartedAt = performance.now()
-    if (position.value >= scale.value.notes.length) finishRun()
+    noteStartedAt = now
+    if (position.value >= scale.value.notes.length) {
+      // wait a moment before scoring, in case an extra key comes with the last note
+      phase = 'finishing'
+      setTimeout(finishRun, PRESSED_TOGETHER_MS)
+    }
+  }
+
+  /** A wrong key pressed together with the right one: the note no longer counts as clean. */
+  function onExtraKey(midi) {
+    run.at(-1).firstTry = false
+    keyMarks.flash(midi, 'bad')
+    feedback.value = {
+      kind: 'bad',
+      text: `You also pressed ${midiName(midi)} together with ${midiName(lastCorrect.midi)}. That note isn't clean.`,
+    }
   }
 
   function onWrong(midi, target) {
@@ -104,8 +122,8 @@ export function useScaleExercise() {
   }
 
   function finishRun() {
-    const accuracy = run.firstTry / run.notes
-    const seconds = run.seconds / run.notes
+    const accuracy = run.filter((note) => note.firstTry).length / run.length
+    const seconds = run.reduce((sum, note) => sum + note.seconds, 0) / run.length
     const result = progress.recordScaleRun(statsKey.value, accuracy, seconds)
     feedback.value = {
       kind: 'good',
@@ -115,13 +133,13 @@ export function useScaleExercise() {
         (result.isNewBest ? ' · new best time! 🎉' : '') +
         ' Again!',
     }
-    waiting = true
+    phase = 'waiting'
     setTimeout(() => restart({ keepFeedback: true }), RESTART_DELAY)
   }
 
   function revealAnswer() {
     const target = currentNote.value
-    if (!target || waiting) return
+    if (!target || phase !== 'playing') return
     attempts.value = Math.max(attempts.value, 1)
     keyMarks.showHint(target.midi, !settings.exactOctave)
     feedback.value = { text: `It's ${noteName(target)}. Now play it.`, kind: 'info' }
