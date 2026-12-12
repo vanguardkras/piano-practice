@@ -104,6 +104,22 @@ export function scaleFingering(spec, clef) {
   return [...up, ...up.slice(0, 7).reverse()]
 }
 
+/**
+ * Practice steps for a scale (see useStepPractice): one step per position, up and back down.
+ * hand 'right' (treble) or 'left' (bass): one note per step.
+ * hand 'both': left and right hand together in each step, on the grand staff.
+ */
+export function scaleSteps(spec, hand) {
+  const handNotes = (handName) => {
+    const clef = handName === 'left' ? 'bass' : 'treble'
+    const fingers = scaleFingering(spec, clef)
+    return buildScale(spec, clef).notes.map((note, i) => ({ ...note, hand: handName, finger: fingers[i] }))
+  }
+  if (hand !== 'both') return handNotes(hand).map((note) => ({ notes: [note] }))
+  const left = handNotes('left')
+  return handNotes('right').map((note, i) => ({ notes: [left[i], note] }))
+}
+
 const SCALE_GROUPS = [
   ['Major', ['C major', 'G major', 'F major', 'D major', 'Bb major', 'A major', 'Eb major', 'E major', 'Ab major', 'B major', 'Db major', 'F# major']],
   ['Natural minor', ['A minor', 'E minor', 'D minor', 'G minor']],

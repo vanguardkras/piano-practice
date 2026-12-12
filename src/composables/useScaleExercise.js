@@ -1,12 +1,12 @@
 import { computed } from 'vue'
-import { SCALE_EXERCISES, buildScale, describeKeySignature, scaleFingering } from '@/music/scales'
+import { SCALE_EXERCISES, buildScale, describeKeySignature, scaleSteps } from '@/music/scales'
 import { useProgressStore } from '@/stores/progress'
 import { useSettingsStore } from '@/stores/settings'
 import { useStepPractice } from './useStepPractice'
 
 /**
- * Scale practice: pick a scale and a hand, play it up and back down, again and again.
- * Every note is one step of the shared step-practice engine.
+ * Scale practice: pick a scale and a hand (right, left or both), play it up and back down,
+ * again and again. Each position in the scale is one step of the shared step-practice engine.
  */
 export function useScaleExercise() {
   const settings = useSettingsStore()
@@ -14,19 +14,17 @@ export function useScaleExercise() {
 
   const exerciseIndex = computed(() => progress.levelIndex.scales)
   const exercise = computed(() => SCALE_EXERCISES[exerciseIndex.value] ?? SCALE_EXERCISES[0])
-  const clef = computed(() => (settings.hand === 'left' ? 'bass' : 'treble'))
-  const scale = computed(() => buildScale(exercise.value.spec, clef.value))
+  /** 'treble', 'bass', or 'grand' for both hands */
+  const staff = computed(() => ({ right: 'treble', left: 'bass', both: 'grand' })[settings.hand] ?? 'treble')
+  const scale = computed(() => buildScale(exercise.value.spec))
   const keySignatureText = computed(() => describeKeySignature(scale.value.signature))
-
-  const steps = computed(() => {
-    const fingers = scaleFingering(exercise.value.spec, clef.value)
-    return scale.value.notes.map((note, i) => ({ notes: [{ ...note, finger: fingers[i] }] }))
-  })
+  const steps = computed(() => scaleSteps(exercise.value.spec, settings.hand))
 
   const practice = useStepPractice({
     steps,
     statsKey: computed(() => `${exercise.value.id}:${settings.hand}`),
-    exactOctave: computed(() => settings.exactOctave),
+    // With both hands the two notes share a name, so the exact key always matters
+    exactOctave: computed(() => settings.hand === 'both' || settings.exactOctave),
   })
 
   function selectExercise(index) {
@@ -43,7 +41,8 @@ export function useScaleExercise() {
     exercises: SCALE_EXERCISES,
     exerciseIndex,
     exercise,
-    clef,
+    staff,
+    steps,
     scale,
     keySignatureText,
     selectExercise,

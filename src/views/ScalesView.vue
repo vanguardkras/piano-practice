@@ -19,14 +19,16 @@ import { useSettingsStore } from '@/stores/settings'
 const settings = useSettingsStore()
 const progress = useProgressStore()
 const {
-  exercises, exerciseIndex, exercise, clef, scale, keySignatureText, stats, position, staffNotes,
+  exercises, exerciseIndex, exercise, staff, steps, scale, keySignatureText, stats, position, staffNotes,
   feedback, runSummary, flash, keyMarks, keyFingers, selectExercise, setHand, restart, revealAnswer,
 } = useScaleExercise()
 
 const HANDS = [
-  { value: 'right', label: 'Right hand' },
-  { value: 'left', label: 'Left hand' },
+  { value: 'right', label: 'Right' },
+  { value: 'left', label: 'Left' },
+  { value: 'both', label: 'Both' },
 ]
+const HAND_TEXT = { right: 'right hand', left: 'left hand', both: 'both hands together' }
 
 // One entry per scale, with its run count for the chosen hand
 const exerciseItems = computed(() =>
@@ -38,9 +40,10 @@ const exerciseItems = computed(() =>
   })),
 )
 
-const heading = computed(() => `${exercise.value.title} · ${settings.hand} hand · repeats until you pick another scale`)
+const handText = computed(() => HAND_TEXT[settings.hand] ?? HAND_TEXT.right)
+const heading = computed(() => `${exercise.value.title} · ${handText.value} · repeats until you pick another scale`)
 const instruction = computed(
-  () => `${scale.value.name}: play up and back down (${settings.hand} hand) · key signature: ${keySignatureText.value}`,
+  () => `${scale.value.name}: play up and back down (${handText.value}) · key signature: ${keySignatureText.value}`,
 )
 </script>
 
@@ -54,7 +57,7 @@ const instruction = computed(
     <PromptCard :heading="heading" :instruction="instruction">
       <div class="min-h-0 flex-1">
         <MusicStaff
-          :staff="clef"
+          :staff="staff"
           :notes="staffNotes"
           layout="even"
           :current-column="position"
@@ -68,7 +71,7 @@ const instruction = computed(
       <PracticeActions restart-label="↻ Start over" @reveal="revealAnswer" @restart="restart()" />
     </PromptCard>
 
-    <RunStatsPanel :stats="stats" :position="position" :length="scale.notes.length" />
+    <RunStatsPanel :stats="stats" :position="position" :length="steps.length" />
     <KeyboardPanel :marks="keyMarks" :fingers="keyFingers" />
   </PracticeLayout>
 </template>

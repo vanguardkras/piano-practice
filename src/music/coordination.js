@@ -1,5 +1,5 @@
 import { naturalRange, parseNote } from './notes'
-import { buildScale, scaleFingering } from './scales'
+import { buildScale, scaleFingering, scaleSteps } from './scales'
 
 /**
  * Exercises for both hands. Each exercise is a list of steps; a step lists the
@@ -34,21 +34,7 @@ const melodyWithBass = () =>
   UP_AND_BACK.map((i, position) => step(position % 2 === 0 ? LEFT_FIVE[i] : null, RIGHT_FIVE[i]))
 
 /** A scale with both hands together, an octave or two apart. */
-function scaleTogether(spec) {
-  const rightScale = buildScale(spec, 'treble')
-  const leftScale = buildScale(spec, 'bass')
-  const rightFingers = scaleFingering(spec, 'treble')
-  const leftFingers = scaleFingering(spec, 'bass')
-  return {
-    signature: rightScale.signature,
-    steps: rightScale.notes.map((note, i) =>
-      step(
-        { ...leftScale.notes[i], hand: 'left', finger: leftFingers[i] },
-        { ...note, hand: 'right', finger: rightFingers[i] },
-      ),
-    ),
-  }
-}
+const scaleTogether = (spec) => ({ signature: buildScale(spec).signature, steps: scaleSteps(spec, 'both') })
 
 /** C major in contrary motion: right hand C4 up to C5, left hand C3 down to C2, and back. */
 function cMajorContrary() {
